@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildAuthTokenRequest, buildLiveSetup, normalizeSilenceDuration } from "../live-config.mjs";
+import { parsePublicGeminiKey } from "../public-config.mjs";
 
 test("auth token body follows the v1alpha AuthToken schema", () => {
   const body = buildAuthTokenRequest(Date.UTC(2026, 10, 28, 0, 0, 0), 1400);
@@ -26,4 +27,9 @@ test("only the two UI VAD wait settings may reach Gemini", () => {
   assert.equal(normalizeSilenceDuration(1400), 1400);
   assert.equal(normalizeSilenceDuration(123), 650);
   assert.equal(buildLiveSetup(123).realtimeInputConfig.automaticActivityDetection.silenceDurationMs, 650);
+});
+
+test("public config parser accepts only the expected assignment", () => {
+  assert.equal(parsePublicGeminiKey('window.SPEAK_EASY_GEMINI_API_KEY = "AQ.test";'), "AQ.test");
+  assert.equal(parsePublicGeminiKey('window.OTHER_KEY = "AQ.test";'), "");
 });
