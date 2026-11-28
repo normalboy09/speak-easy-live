@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Speak Easy · Gemini Live POC</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <a class="wordmark" href="/" aria-label="Speak Easy home">Speak <span>Easy</span></a>
+        <p class="poc-label">Gemini Live POC</p>
+      </header>
+
+      <section class="hero" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow">English conversation practice</p>
+          <h1 id="page-title">Speak more.<br><em>Think safely.</em></h1>
+          <p class="lede">A patient conversation partner that leaves space to find your words.</p>
+        </div>
+        <aside class="session-card" aria-live="polite">
+          <div class="status-row"><span id="state-dot" class="status-dot"></span><span id="state-text">Ready when you are</span></div>
+          <p id="status-detail">Use headphones. Your microphone stays on this device.</p>
+          <button id="start-button" class="primary-button" type="button">Start speaking <span aria-hidden="true">↗</span></button>
+          <button id="stop-button" class="text-button" type="button" disabled>End session</button>
+        </aside>
+      </section>
+
+      <section class="practice-grid" aria-label="Conversation practice">
+        <article class="conversation-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">Live transcript</p><h2>Today, we start small.</h2></div>
+            <span id="vad-label" class="signal-pill">Server VAD</span>
+          </div>
+          <div id="transcript" class="transcript" aria-live="polite">
+            <p class="empty-state">Your words and the bot's short replies will appear here. Nothing is saved in this POC.</p>
+          </div>
+          <div class="thinking-row">
+            <button id="manual-end-button" class="manual-end-button" type="button" disabled>I'm done speaking</button>
+            <button id="think-button" class="thinking-button" type="button" disabled>Give me a moment to think</button>
+            <p id="silence-note">The bot waits eight seconds before offering a nudge.</p>
+          </div>
+        </article>
+
+        <aside class="settings-panel" aria-label="Conversation settings">
+          <div>
+            <p class="eyebrow">Pace</p>
+            <h2>Make the pause yours.</h2>
+          </div>
+          <fieldset>
+            <legend>Turn completion</legend>
+            <label class="choice"><input type="radio" name="turn-mode" value="manual" checked><span><strong>Manual button</strong><small>Click “I'm done speaking” to get a reply</small></span></label>
+            <label class="choice"><input type="radio" name="turn-mode" value="automatic"><span><strong>Automatic VAD</strong><small>Gemini detects the end of your turn</small></span></label>
+          </fieldset>
+          <fieldset>
+            <legend>End-of-turn wait</legend>
+            <label class="choice"><input type="radio" name="pace" value="fast" checked><span><strong>Wait quickly</strong><small>About 650 ms</small></span></label>
+            <label class="choice"><input type="radio" name="pace" value="slow"><span><strong>Wait longer</strong><small>About 1.4 seconds</small></span></label>
+          </fieldset>
+          <fieldset>
+            <legend>After eight seconds of quiet</legend>
+            <label class="choice"><input type="radio" name="nudge" value="gentle" checked><span><strong>Ask again</strong><small>A short open question</small></span></label>
+            <label class="choice"><input type="radio" name="nudge" value="easier"><span><strong>Make it easier</strong><small>A clue or sentence starter</small></span></label>
+          </fieldset>
+          <p class="headphone-note">Manual mode works better in a noisy room. Headphones still help echo cancellation.</p>
+        </aside>
+      </section>
+
+      <section class="measurements" aria-labelledby="measure-title">
+        <div><p class="eyebrow">Latency lab</p><h2 id="measure-title">What the POC measures</h2></div>
+        <div class="metric-grid">
+          <div class="metric"><span>First response</span><strong id="response-latency">—</strong><small>from your estimated turn end</small></div>
+          <div class="metric"><span>First audio</span><strong id="audio-latency">—</strong><small>from your estimated turn end</small></div>
+          <div class="metric"><span>Ten-turn sample</span><strong id="sample-summary">Not yet</strong><small>p50 / p95 after 10 turns</small></div>
+        </div>
+      </section>
+    </main>
+    <script src="config.js"></script>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
