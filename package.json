@@ -4,6 +4,6 @@
   "type": "module",
   "scripts": {
     "dev": "node --env-file=.env dev.mjs",
-    "test": "node --test test/logic.test.mjs test/live-config.test.mjs"
+    "test": "node --test test/logic.test.mjs test/live-config.test.mjs test/token-broker.test.mjs test/server.test.mjs"
   }
 }

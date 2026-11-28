@@ -1,12 +1,13 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { extname, join, normalize } from "node:path";
+import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildAuthTokenRequest, normalizeSilenceDuration } from "./live-config.mjs";
 
 const host = "127.0.0.1";
 const port = Number(process.env.PORT || 8788);
 const root = fileURLToPath(new URL(".", import.meta.url));
+const publicFiles = new Set(["index.html", "styles.css", "app.js", "logic.mjs", "live-config-core.mjs"]);
 const mimeTypes = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
@@ -69,13 +70,13 @@ async function readTokenOptions(request) {
 }
 
 async function serveStatic(request, response) {
-  const pathName = request.url === "/" ? "/index.html" : request.url.split("?")[0];
-  const safePath = normalize(pathName).replace(/^([/\\])+/, "");
-  const filePath = join(root, safePath);
-  if (!filePath.startsWith(root)) {
-    sendJson(response, 403, { error: "Forbidden" });
+  const pathName = request.url.split("?")[0];
+  const fileName = pathName === "/" ? "index.html" : pathName.slice(1);
+  if (!publicFiles.has(fileName)) {
+    sendJson(response, 404, { error: "Not found" });
     return;
   }
+  const filePath = join(root, fileName);
   try {
     const body = await readFile(filePath);
     response.writeHead(200, {

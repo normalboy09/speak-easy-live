@@ -1,14 +1,18 @@
 import { SilenceTimer, decodeLiveMessage, latencyMs, setState, silencePrompt, summary } from "./logic.mjs";
 import { buildAuthTokenRequest } from "./live-config-core.mjs";
-import { loadPublicGeminiKey } from "./public-config.mjs";
 
 const dom = {
   start: document.querySelector("#start-button"), stop: document.querySelector("#stop-button"), think: document.querySelector("#think-button"), manualEnd: document.querySelector("#manual-end-button"), vadLabel: document.querySelector("#vad-label"),
   stateDot: document.querySelector("#state-dot"), stateText: document.querySelector("#state-text"), detail: document.querySelector("#status-detail"),
   transcript: document.querySelector("#transcript"), responseLatency: document.querySelector("#response-latency"),
+  accessField: document.querySelector("#access-code-field"), accessCode: document.querySelector("#access-code"),
   audioLatency: document.querySelector("#audio-latency"), sample: document.querySelector("#sample-summary"), silenceNote: document.querySelector("#silence-note"),
 };
-let publicGeminiKey = "";
+// Public address of the Cloudflare Worker (token-broker/). It is not a secret; the access code and API key never go here.
+const tokenBrokerUrl = "https://speak-easy-token-broker.minhnguyendinh86.workers.dev/api/live-token";
+const isLocal = ["127.0.0.1", "localhost"].includes(location.hostname);
+const brokerErrors = { 401: "Wrong access code.", 429: "Too many requests. Try again in a minute.", 502: "Gemini could not issue a session token.", 503: "The token server is not configured." };
+dom.accessField.hidden = isLocal;
 
 let state = "idle";
 let socket; let stream; let audioContext; let processor; let source; let activeTurn; let lastSpeechTimer; let nextAudioTime = 0; let clientActivityOpen = false; let sessionUsesManualTurn = false;
@@ -47,19 +51,28 @@ async function messageReceived(event) { let message; try { message = await decod
 function sendNudge() { if (state === "thinkingPaused" || socket?.readyState !== WebSocket.OPEN) return; const variant = nudgeVariant(); sendTextTurn(silencePrompt(variant, "the user's last topic")); dom.silenceNote.textContent = variant === "gentle" ? "A short open question was sent." : "A simpler prompt was sent."; }
 function manualEndTurn() { if (!sessionUsesManualTurn || !clientActivityOpen || socket?.readyState !== WebSocket.OPEN) return; socket.send(JSON.stringify({ realtimeInput: { activityEnd: {} } })); clientActivityOpen = false; if (!activeTurn || activeTurn.firstAudioMs != null) activeTurn = { id: crypto.randomUUID(), userEndMs: null, firstResponseMs: null, firstAudioMs: null }; activeTurn.userEndMs = performance.now(); updateMetrics(); setUiState("listening", "Your turn was sent. Your partner is preparing a reply."); }
 async function requestLiveToken() {
-  const fromStaticConfig = Boolean(publicGeminiKey);
-  const response = await fetch(fromStaticConfig ? "https://generativelanguage.googleapis.com/v1alpha/auth_tokens" : "/api/live-token", {
-    method: "POST",
-    headers: fromStaticConfig ? { "Content-Type": "application/json", "x-goog-api-key": publicGeminiKey } : { "Content-Type": "application/json" },
-    body: JSON.stringify(fromStaticConfig ? buildAuthTokenRequest(Date.now(), pace(), sessionUsesManualTurn) : { silenceDurationMs: pace(), manualTurn: sessionUsesManualTurn }),
-  });
-  const data = await response.json();
-  if (!response.ok || !data.name && !data.token) {
-    throw new Error(fromStaticConfig ? data.error?.message || "Gemini could not create a short-lived session token." : data.error === "MISSING_API_KEY" ? "Set GEMINI_API_KEY on the local server, then restart it." : data.detail || "The local server could not create a Gemini session token.");
+  const headers = { "Content-Type": "application/json" };
+  if (!isLocal) {
+    if (!tokenBrokerUrl) throw new Error("Token server URL is not configured.");
+    const accessCode = dom.accessCode.value.trim();
+    if (!accessCode) throw new Error("Enter the access code first.");
+    if (!/^[\x21-\x7e]+$/.test(accessCode)) throw new Error(brokerErrors[401]);
+    headers.Authorization = `Bearer ${accessCode}`;
   }
-  return data.name || data.token;
+  let response;
+  try {
+    response = await fetch(isLocal ? "/api/live-token" : tokenBrokerUrl, { method: "POST", headers, body: JSON.stringify({ silenceDurationMs: pace(), manualTurn: sessionUsesManualTurn }) });
+  } catch {
+    throw new Error(isLocal ? "Cannot reach the local server." : "Cannot reach the token server.");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.token) {
+    if (!isLocal) throw new Error(brokerErrors[response.status] || "The token server rejected the request.");
+    throw new Error(data.error === "MISSING_API_KEY" ? "Set GEMINI_API_KEY on the local server, then restart it." : data.detail || "The local server could not create a Gemini session token.");
+  }
+  return data.token;
 }
-async function start() { sessionUsesManualTurn = manualTurn(); try { publicGeminiKey = await loadPublicGeminiKey(); setUiState("connecting", publicGeminiKey ? "Creating a short-lived Gemini session." : "Asking the local server for a short-lived session token."); const token = await requestLiveToken(); const url = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(token)}`; await startMicrophone(); socket = new WebSocket(url); const setup = buildAuthTokenRequest(Date.now(), pace(), sessionUsesManualTurn).bidiGenerateContentSetup; socket.onopen = () => socket.send(JSON.stringify({ setup })); socket.onmessage = messageReceived; socket.onerror = () => showError("The secure live connection failed. Check your network and try again."); socket.onclose = (event) => { if (state !== "stopped" && state !== "idle") { const reason = event.reason ? `: ${event.reason}` : ""; stop(`The live session closed (code ${event.code})${reason}.`); } }; dom.vadLabel.textContent = sessionUsesManualTurn ? "Manual turn" : "Server VAD"; setUiState("listening", sessionUsesManualTurn ? "Speak, then click “I'm done speaking.”" : "Listening. Take your time."); dom.start.textContent = "Speaking now"; } catch (error) { stopMedia(); showError(error.message); } }
+async function start() { sessionUsesManualTurn = manualTurn(); setUiState("connecting", isLocal ? "Asking the local server for a short-lived session token." : "Asking the token server for a short-lived session token."); try { const token = await requestLiveToken(); const url = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(token)}`; await startMicrophone(); socket = new WebSocket(url); const setup = buildAuthTokenRequest(Date.now(), pace(), sessionUsesManualTurn).bidiGenerateContentSetup; socket.onopen = () => socket.send(JSON.stringify({ setup })); socket.onmessage = messageReceived; socket.onerror = () => showError("The secure live connection failed. Check your network and try again."); socket.onclose = (event) => { if (state !== "stopped" && state !== "idle") { const reason = event.reason ? `: ${event.reason}` : ""; stop(`The live session closed (code ${event.code})${reason}.`); } }; dom.vadLabel.textContent = sessionUsesManualTurn ? "Manual turn" : "Server VAD"; setUiState("listening", sessionUsesManualTurn ? "Speak, then click “I'm done speaking.”" : "Listening. Take your time."); dom.start.textContent = "Speaking now"; } catch (error) { stopMedia(); showError(error.message); } }
 function stopMedia() { silenceTimer.stop(); clearTimeout(lastSpeechTimer); clientActivityOpen = false; processor?.disconnect(); source?.disconnect(); stream?.getTracks().forEach((track) => track.stop()); if (audioContext && audioContext.state !== "closed") audioContext.close(); processor = source = stream = audioContext = undefined; }
 function stop(detail = "Session ended. Nothing was saved.") { socket?.close(); socket = undefined; stopPlayback(detail); stopMedia(); state = "idle"; setUiState("stopped", detail); dom.start.textContent = "Start speaking ↗"; }
 dom.start.addEventListener("click", start); dom.stop.addEventListener("click", () => stop()); dom.think.addEventListener("click", () => { if (state === "thinkingPaused") { silenceTimer.resume(); setUiState("listening", "Take your time. The eight-second timer restarted."); dom.think.textContent = "Give me a moment to think"; } else { silenceTimer.pause(); setUiState("thinkingPaused", "No nudge while you are thinking."); dom.think.textContent = "Resume the conversation"; dom.silenceNote.textContent = "The eight-second timer is paused."; } }); dom.manualEnd.addEventListener("click", manualEndTurn);
